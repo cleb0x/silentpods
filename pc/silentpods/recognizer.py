@@ -318,38 +318,80 @@ class Evaluation:
         return "\n".join(lines)
 
 
+class SelfTest:
+    """Leave-one-out score that only compares new takes with the others, so it stays quick with hundreds of
+    takes. Each take is classified by all the other takes (norm floor and d_ref from all takes, like Spiro's LOO).
+    The pairwise distances are kept between runs; they are recomputed only if the spread floor moves > 10%."""
+
+    def __init__(self) -> None:
+        self._raw: dict[str, np.ndarray] = {}
+        self._ids: list[str] = []
+        self._X: list[np.ndarray] = []
+        self._D = np.zeros((0, 0))
+        self._floor: np.ndarray | None = None
+
+    def _sync(self, takes: list[Take], progress: Callable[[float], None] | None) -> None:
+        for t in takes:
+            if t.id not in self._raw:
+                self._raw[t.id] = preprocess_raw(t.samples, t.loc)
+        wanted = {t.id for t in takes}
+        for gone in [i for i in self._raw if i not in wanted]:
+            del self._raw[gone]
+        floor = std_floor([self._raw[t.id] for t in takes])
+        if self._floor is None or np.any(np.abs(floor - self._floor) > 0.1 * self._floor):
+            self._floor, self._ids, self._X, self._D = floor, [], [], np.zeros((0, 0))
+        keep = [k for k, i in enumerate(self._ids) if i in wanted]
+        if len(keep) != len(self._ids):
+            self._ids = [self._ids[k] for k in keep]
+            self._X = [self._X[k] for k in keep]
+            self._D = self._D[np.ix_(keep, keep)]
+        known = set(self._ids)
+        new = [t for t in takes if t.id not in known]
+        for n, t in enumerate(new):
+            x = normalise(self._raw[t.id], self._floor)
+            d = dtw_many(x, np.stack(self._X)) if self._X else np.zeros(0)
+            m = len(self._ids)
+            D = np.zeros((m + 1, m + 1))
+            D[:m, :m] = self._D
+            D[m, :m] = d
+            D[:m, m] = d
+            self._D = D
+            self._ids.append(t.id)
+            self._X.append(x)
+            if progress:
+                progress((n + 1) / len(new))
+
+    def run(self, takes: list[Take], progress: Callable[[float], None] | None = None) -> Evaluation | None:
+        counts = Counter(t.word for t in takes)
+        words = sorted(counts)
+        if len(words) < 2 or any(c < 2 for c in counts.values()):
+            return None
+        self._sync(takes, progress)
+        pos = {i: k for k, i in enumerate(self._ids)}
+        order = [pos[t.id] for t in takes]
+        D = self._D[np.ix_(order, order)]
+        X = [self._X[k] for k in order]
+        n = len(takes)
+        labels = [t.word for t in takes]
+        lab = np.array(labels, dtype=object)
+        same = (lab[:, None] == lab[None, :]) & ~np.eye(n, dtype=bool)
+        d_ref = _median_finite(np.where(same, D, np.inf).min(axis=1))
+        idx = {w: k for k, w in enumerate(words)}
+        confusion = [[0] * len(words) for _ in words]
+        wrong = []
+        for i in range(n):
+            keep = np.arange(n) != i
+            p = decide(D[i, keep], [labels[j] for j in range(n) if j != i], d_ref, float((X[i] ** 2).sum()), 0.0)
+            confusion[idx[labels[i]]][idx[p.word]] += 1
+            if p.word != labels[i]:
+                wrong.append(takes[i].id)
+        correct = sum(confusion[i][i] for i in range(len(words)))
+        return Evaluation(words, confusion, correct / n, max(counts.values()) / n, n, wrong)
+
+
 def evaluate(takes: list[Take], progress: Callable[[float], None] | None = None) -> Evaluation | None:
-    """Each take is classified by a model made of all the other takes (norm and d_ref from all takes)."""
-    counts = Counter(t.word for t in takes)
-    words = sorted(counts)
-    if len(words) < 2 or any(c < 2 for c in counts.values()):
-        return None
-    raws = [preprocess_raw(t.samples, t.loc) for t in takes]
-    floor = std_floor(raws)
-    X = np.stack([normalise(r, floor) for r in raws])
-    n = len(takes)
-    D = np.zeros((n, n))
-    for i in range(n - 1):
-        d = dtw_many(X[i], X[i + 1:])
-        D[i, i + 1:] = d
-        D[i + 1:, i] = d
-        if progress:
-            progress((i + 1) / (n - 1))
-    labels = [t.word for t in takes]
-    same = np.array([[labels[i] == labels[j] and i != j for j in range(n)] for i in range(n)])
-    nn = np.where(same, D, np.inf).min(axis=1)
-    d_ref = _median_finite(nn)
-    idx = {w: k for k, w in enumerate(words)}
-    confusion = [[0] * len(words) for _ in words]
-    wrong = []
-    for i in range(n):
-        keep = [j for j in range(n) if j != i]
-        p = decide(D[i, keep], [labels[j] for j in keep], d_ref, float((X[i] ** 2).sum()), 0.0)
-        confusion[idx[labels[i]]][idx[p.word]] += 1
-        if p.word != labels[i]:
-            wrong.append(takes[i].id)
-    correct = sum(confusion[i][i] for i in range(len(words)))
-    return Evaluation(words, confusion, correct / n, max(counts.values()) / n, n, wrong)
+    """One-off leave-one-out score (see SelfTest)."""
+    return SelfTest().run(takes, progress)
 
 
 # ---------------------------------------------------------------------------------------------

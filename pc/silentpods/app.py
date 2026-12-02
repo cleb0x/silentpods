@@ -16,7 +16,7 @@ from tkinter import messagebox, ttk
 
 from . import keyboard_io, store
 from .network import PhoneLink
-from .recognizer import NONE, Model, Segmenter, Take, evaluate
+from .recognizer import NONE, Model, Segmenter, SelfTest, Take
 
 TAB_CONNECT, TAB_TRAIN, TAB_USE = 0, 1, 2
 GREEN, ORANGE, GREY, RED = "#1f9d55", "#d97706", "#6b7280", "#dc2626"
@@ -54,6 +54,7 @@ class App:
         self.current_word: str | None = None
         self._last_prompted: str | None = None
         self.session = Counter()
+        self._selftest = SelfTest()
         self._selftest_running = False
         self._selftest_dirty = False
         self._rate_count = 0
@@ -193,7 +194,11 @@ class App:
         self.new_output.bind("<Return>", lambda e: self._add_word())
         ttk.Label(left, text="Types: optional. Leave empty to type the phrase.\n{enter}, {tab}, {backspace} press keys.",
                   foreground=GREY, font=("Segoe UI", 8)).pack(anchor="w", pady=(2, 4))
-        ttk.Button(left, text="Remove selected phrase", command=self._remove_word).pack(fill="x")
+        btns = ttk.Frame(left)
+        btns.pack(fill="x")
+        ttk.Button(btns, text="Edit list…", command=self._edit_list).pack(side="left", fill="x", expand=True)
+        ttk.Button(btns, text="Remove selected", command=self._remove_word).pack(side="left", fill="x", expand=True,
+                                                                               padx=(4, 0))
         ttk.Button(left, text="Undo last take", command=self._undo_take).pack(fill="x", pady=(4, 0))
         ttk.Button(left, text="Delete all takes…", command=self._delete_all).pack(fill="x", pady=(4, 0))
 
@@ -506,6 +511,53 @@ class App:
         self._save_settings()
         self._takes_changed()
 
+    def _edit_list(self) -> None:
+        """Edit every phrase at once: one per line, 'phrase => what it types' for a different output."""
+        win = tk.Toplevel(self.root)
+        win.title("Edit phrases")
+        win.geometry("520x560")
+        win.transient(self.root)
+        ttk.Label(win, padding=(10, 8), wraplength=490, justify="left", text=(
+            "One phrase per line. To type something else, write:  phrase => text\n"
+            "Keys: {enter} {tab} {backspace} {space}.  Example:  new line => {enter}\n"
+            "(mouth closed) is always included.")).pack(anchor="w")
+        box = tk.Text(win, font=("Segoe UI", 11), wrap="none", undo=True)
+        box.pack(fill="both", expand=True, padx=10)
+        outs = self.settings["outputs"]
+        box.insert("end", "\n".join(f"{w} => {outs[w]}" if outs.get(w) else w for w in self.settings["words"]))
+        row = ttk.Frame(win, padding=10)
+        row.pack(fill="x")
+
+        def save() -> None:
+            words: list[str] = []
+            outputs: dict[str, str] = {}
+            for line in box.get("1.0", "end").splitlines():
+                phrase, _, out = line.partition("=>")
+                phrase = " ".join(phrase.split())
+                if not phrase or phrase == NONE or phrase == NONE_NAME or phrase in words:
+                    continue
+                words.append(phrase)
+                if out.strip():
+                    outputs[phrase] = out.strip()
+            removed = [w for w in self.settings["words"] if w not in words]
+            lost = sum(1 for t in self.takes if t.word in removed)
+            if lost and not messagebox.askyesno(
+                    "Edit phrases", f"{len(removed)} phrase(s) removed. Delete their {lost} takes?", parent=win):
+                return
+            self.settings["words"] = words
+            self.settings["outputs"] = outputs
+            self.takes = [t for t in self.takes if t.word not in removed]
+            if self.current_word not in self.classes:
+                self.current_word = None
+                self._pick_next_word()
+            self._save_settings()
+            self._takes_changed()
+            win.destroy()
+
+        ttk.Button(row, text="Save", command=save).pack(side="right")
+        ttk.Button(row, text="Cancel", command=win.destroy).pack(side="right", padx=6)
+        box.focus_set()
+
     def _undo_take(self) -> None:
         if not self.takes:
             return
@@ -554,7 +606,7 @@ class App:
 
         def work() -> None:
             try:
-                result = evaluate(takes)
+                result = self._selftest.run(takes)
             except Exception as e:  # noqa: BLE001
                 result = e
             self.root.after(0, self._selftest_done, result)
