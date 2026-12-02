@@ -1,0 +1,38 @@
+name: SilentPods
+options:
+  bundleIdPrefix: com.silentpods
+  deploymentTarget:
+    iOS: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  SilentPods:
+    type: application
+    platform: iOS
+    sources:
+      - SilentPods
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.silentpods.bridge
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: SilentPods/Info.plist
+      properties:
+        CFBundleDisplayName: SilentPods
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSMotionUsageDescription: SilentPods reads the motion sensor in your AirPods to recognise words you mouth silently.
+        NSLocalNetworkUsageDescription: SilentPods sends AirPods motion to the SilentPods program on your PC over your Wi-Fi.
+        NSBonjourServices:
+          - _silentpods._udp
+        CFBundleURLTypes:
+          - CFBundleURLName: com.silentpods.bridge
+            CFBundleURLSchemes:
+              - silentpods
