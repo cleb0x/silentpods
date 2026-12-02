@@ -13,12 +13,13 @@ TAKES = DIR / "takes.json"
 SETTINGS = DIR / "settings.json"
 
 DEFAULT_SETTINGS = {
-    "words": ["yes", "no", "next", "back", "play", "stop"],
-    "takes_per_word": 5,
+    "words": ["yes please", "no thank you", "next one", "go back", "play my music", "stop"],
+    "outputs": {},  # phrase -> text to type instead of the phrase itself
+    "takes_per_word": 15,
     "type_words": True,
     "trigger": "hotkey",  # hotkey | phone | auto
     "hotkey": "Right Ctrl",
-    "strictness": 0.10,
+    "threshold": 0.5,
 }
 
 
@@ -43,9 +44,15 @@ def save_takes(takes: list[Take]) -> None:
 def load_settings() -> dict:
     s = dict(DEFAULT_SETTINGS)
     try:
-        s.update(json.loads(SETTINGS.read_text(encoding="utf-8")))
+        saved = json.loads(SETTINGS.read_text(encoding="utf-8"))
     except (FileNotFoundError, ValueError):
-        pass
+        return s
+    if "threshold" not in saved:  # settings from the first version: 5 takes was its default, 15 works better
+        saved.pop("strictness", None)
+        if saved.get("takes_per_word") == 5:
+            saved["takes_per_word"] = 15
+    s.update(saved)
+    s["outputs"] = dict(s.get("outputs") or {})
     return s
 
 

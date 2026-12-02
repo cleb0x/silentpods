@@ -33,7 +33,7 @@ struct ContentView: View {
 
                 holdButton
 
-                Text("Keep this app open while you use it. The screen stays on by itself.")
+                Text("Wear one AirPod, always in the same ear, and keep your head still. Keep this app open; the screen stays on by itself.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
@@ -48,7 +48,7 @@ struct ContentView: View {
     private var statusCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             row(ok: bridge.airpodsStreaming,
-                title: bridge.airpodsStreaming ? "AirPods: sending \(bridge.rate) readings/s" : "AirPods: not detected",
+                title: bridge.airpodsStreaming ? "AirPods: \(bridge.rate) readings/s\(budText)" : "AirPods: not detected",
                 detail: bridge.motionProblem ?? (bridge.airpodsStreaming ? nil :
                     "Put both AirPods in and connect them to this iPhone. AirPods Pro, AirPods 3/4 or AirPods Max are needed."))
             row(ok: bridge.pcName != nil,
@@ -58,6 +58,14 @@ struct ContentView: View {
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
+    }
+
+    private var budText: String {
+        switch bridge.sensorBud {
+        case "left": return " · left AirPod"
+        case "right": return " · right AirPod"
+        default: return ""
+        }
     }
 
     private func row(ok: Bool, title: String, detail: String?) -> some View {

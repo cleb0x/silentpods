@@ -7,7 +7,7 @@ import UIKit
 ///
 /// Phone -> PC packets (one JSON object per UDP datagram):
 ///   {"type":"hello","device":"iPhone","airpods":true}                  every second
-///   {"type":"m","t":..,"acc":[x,y,z],"rot":[x,y,z],"att":[p,r,y],"q":[x,y,z,w]}   every motion sample
+///   {"type":"m","t":..,"acc":[x,y,z],"rot":[x,y,z],"att":[p,r,y],"q":[x,y,z,w],"loc":"left"}   every sample
 ///   {"type":"hold","down":true|false}                                   the big button
 /// PC -> phone:
 ///   {"type":"status","pc":"NAME","prompt":"...","last":"word","lastOk":true,"capturing":false}
@@ -19,6 +19,7 @@ final class Bridge: NSObject, ObservableObject, CMHeadphoneMotionManagerDelegate
     @Published var airpodsStreaming = false
     @Published var motionProblem: String? = nil
     @Published var rate = 0
+    @Published var sensorBud = ""  // "left" / "right": which AirPod sends the motion
     @Published var pcName: String? = nil
     @Published var searchText = "Looking for your PC…"
     @Published var prompt = ""
@@ -44,6 +45,7 @@ final class Bridge: NSObject, ObservableObject, CMHeadphoneMotionManagerDelegate
     private var samplesThisSecond = 0
     private var lastSampleAt = Date.distantPast
     private var lastReplyAt = Date.distantPast
+    private var lastLoc = ""
 
     private let deviceName = UIDevice.current.name
     private var started = false
@@ -73,6 +75,16 @@ final class Bridge: NSObject, ObservableObject, CMHeadphoneMotionManagerDelegate
             self.samplesThisSecond += 1
             self.lastSampleAt = Date()
             let a = m.userAcceleration, r = m.rotationRate, att = m.attitude, q = m.attitude.quaternion
+            var loc = ""
+            switch m.sensorLocation {
+            case .headphoneLeft: loc = "left"
+            case .headphoneRight: loc = "right"
+            default: loc = ""
+            }
+            if loc != self.lastLoc {
+                self.lastLoc = loc
+                DispatchQueue.main.async { self.sensorBud = loc }
+            }
             let packet: [String: Any] = [
                 "type": "m",
                 "t": m.timestamp,
@@ -80,6 +92,7 @@ final class Bridge: NSObject, ObservableObject, CMHeadphoneMotionManagerDelegate
                 "rot": [r.x, r.y, r.z],
                 "att": [att.pitch, att.roll, att.yaw],
                 "q": [q.x, q.y, q.z, q.w],
+                "loc": loc,
             ]
             self.send(packet)
         }

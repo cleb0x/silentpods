@@ -54,7 +54,7 @@ class FakePhone:
             self.t += dt
             n = lambda: self.rng.gauss(0, 0.004)  # noqa: E731
             acc, rot = [n(), n(), n()], [n() * 5, n() * 5, n() * 5]
-            if self.word:
+            if self.word in WORDS:
                 u = (now - self.word_t0) / self.word_len
                 if 0 <= u <= 1:
                     freqs, ph = WORDS[self.word]
@@ -64,7 +64,7 @@ class FakePhone:
                             acc[k] += 0.05 * env * math.sin(2 * math.pi * f * u + ph)
                             rot[k] += 0.25 * env * math.cos(2 * math.pi * f * u + ph)
             self.send({"type": "m", "t": self.t, "acc": acc, "rot": rot, "att": [0.0, 0.0, 0.0],
-                       "q": [0, 0, 0, 1]})
+                       "q": [0, 0, 0, 1], "loc": "left"})
             time.sleep(dt)
 
     def _listen(self) -> None:

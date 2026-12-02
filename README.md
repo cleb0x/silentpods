@@ -1,6 +1,6 @@
 # SilentPods
 
-Type on a Windows PC by **silently mouthing words** while wearing AirPods.
+Type on a Windows PC by **silently mouthing phrases** while wearing an AirPod.
 
 The AirPods motion sensor feels your jaw move. The **SilentPods iPhone app** reads that sensor and sends it over
 Wi-Fi to **SilentPods for Windows**, which recognises the word and types it into whatever window you're using.
@@ -9,9 +9,10 @@ Wi-Fi to **SilentPods for Windows**, which recognises the word and types it into
 AirPods ──Bluetooth──► iPhone app ──Wi-Fi──► Windows program ──► types the word
 ```
 
-> **This is an experiment.** It recognises a small set of words that you train yourself (around 5–15). It is
-> not free dictation. How well it works depends on how much your jaw moves when you mouth words: try it and
-> press **Check accuracy** to find out.
+> **This is an experiment.** It recognises a small set of phrases that you train yourself. It is not free
+> dictation. The recognizer is a port of [Spiro-12/silent-speech](https://github.com/Spiro-12/silent-speech)'s
+> model, which reaches about 97% on a new session for its author. Your result depends on how you record: follow
+> the training tips below and watch the score in the Train tab.
 
 ## What you need
 
@@ -53,17 +54,30 @@ for another 7 days; your training stays on the PC. A paid Apple Developer accoun
 
 ## Step 3: Connect, train, use
 
-1. **Connect.** Put your AirPods in and open the iPhone app. It finds the PC by itself and both show a green
+1. **Connect.** Put **one** AirPod in and open the iPhone app. It finds the PC by itself and both show a green
    tick. If not, point the iPhone **Camera** at the QR code on the PC and tap the banner.
-2. **Train.** In the PC's **2. Train** tab, hold **Space** (or the big button on the iPhone), silently mouth the
-   word shown, and let go. The iPhone shows the word to mouth too. Do every word 5 times, then press
-   **Check accuracy**.
-3. **Use.** In **3. Use**, click into any app, hold **Right Ctrl** (or the iPhone button), mouth a word and let
-   go. SilentPods types it. Or pick **Automatic**, press **Calibrate**, and just mouth words with short pauses.
+2. **Train.** In the PC's **2. Train** tab, SilentPods prompts you (on the PC and on the iPhone) with a phrase
+   or with *(mouth closed)*. Hold **Space** or the big iPhone button, mouth it with no sound, and let go. A session
+   is 15 takes of every phrase (about 10 minutes). The **How well it knows your phrases** score updates after
+   every take.
+3. **Use.** In **3. Use**, click into any app, hold **Right Ctrl** (or the iPhone button), mouth a phrase and let
+   go. SilentPods types it when it is sure enough (the *How sure before typing* bar). Each phrase can type its
+   own text instead, for example mouth *new line* and it presses Enter (`{enter}`).
 
-Tips: one consistent, slightly exaggerated mouth movement per word works best. Pick words that look different
-on the lips (*yes / no / stop / play* beat *ten / then*). Re-seating the AirPods can change the signal; add a few
-fresh takes if accuracy drops.
+### How to record so it works
+
+These come from [Spiro-12/silent-speech's calibration guide](https://github.com/Spiro-12/silent-speech/blob/main/docs/calibration.md):
+
+- **Wear one AirPod, always in the same ear.** A model learns one ear; the other ear scores far lower.
+- **Keep your head still**, resting against a chair if you can. A nod is much bigger than a mouthed word.
+- **Mouth clearly and a bit bigger than normal**, no sound, the same speed and size every time.
+- **Press a moment before you start and let go a moment after.** SilentPods also keeps 0.3 s on each side.
+- **Use phrases, not single words.** The AirPods feel your jaw's rhythm, not your lips. Phrases with different
+  numbers of syllables (*yes please*, *no thank you*, *play my music*) are much easier to tell apart than
+  *yes / no / stop*.
+- **(mouth closed)**: mouth closed and still, no nods or swallows. It teaches SilentPods what "nothing" looks like.
+- **15 takes per phrase, and more sessions.** Between sessions take the AirPod out and put it back, then press
+  **Start next session**. More sessions on different days help the most.
 
 ## Troubleshooting
 
@@ -72,6 +86,7 @@ fresh takes if accuracy drops.
 | iPhone says *PC: not connected* | Same Wi-Fi on both? On the PC, set this Wi-Fi to **Private** (Settings › Network & internet). Allow SilentPods (Python) in Windows Firewall. Or scan the QR code. |
 | *AirPods: not detected* | AirPods must be connected to the iPhone and in your ears. Only head-tracking models work. Check Settings › Privacy & Security › Motion & Fitness › SilentPods. |
 | App won't open after a week | The free 7-day signature ran out. Repeat Step 1, item 5. |
+| It keeps saying *not sure* | Same ear as when you trained? More takes, another session, mouth bigger, head still. Lower the *How sure* bar a little. |
 | Words are typed into the wrong place | SilentPods types into the window that has focus when you let go of the key. |
 | Nothing is typed into some apps | Apps running as administrator ignore typing from normal programs. |
 
@@ -79,9 +94,12 @@ fresh takes if accuracy drops.
 
 - **iPhone app** (`ios/`, Swift): reads `CMHeadphoneMotionManager` (user acceleration, rotation rate, attitude)
   and sends each reading as a small JSON UDP packet to the PC, which it finds with Bonjour (`_silentpods._udp`).
-- **Windows program** (`pc/`, Python + Tkinter): every training take is a template. A new take is matched to the
-  closest one with dynamic time warping, and **Check accuracy** runs a leave-one-out test against shuffled labels
-  to tell you if the motion really separates your words. Settings and takes live in `%APPDATA%\SilentPods`.
+- **Windows program** (`pc/`, Python + numpy + Tkinter): a port of Spiro-12/silent-speech's DTW + kNN model.
+  Each take is mirrored to the left-AirPod frame if it came from the right AirPod, put on a 50 Hz grid, high-passed
+  at 1 Hz, stretched to 96 points and normalised on its own. A new take is compared with every recorded take by
+  dynamic time warping; the 3 closest vote, and the confidence includes pretend "unknown" and "stillness"
+  competitors so random movement isn't typed. On Spiro's published recordings this port gives the same results as
+  the original (96.6–100% on a new session from the same ear). Settings and takes live in `%APPDATA%\SilentPods`.
 - **Build** (`.github/workflows/build-iphone-app.yml`): GitHub's macOS runners build the unsigned `SilentPods.ipa`
   and attach it to the `latest` release. Sideloadly signs it with your Apple ID.
 
@@ -89,8 +107,9 @@ Test the PC side without a phone: `python tools/fake_phone.py --demo` (in `pc/`)
 
 ## Credits
 
-- [joeblau/subvox](https://github.com/joeblau/subvox) (MIT): the original AirPods silent-speech prototype for
-  Mac. SilentPods uses the same recognition approach (DTW templates + "is the signal real?" test).
+- [Spiro-12/silent-speech](https://github.com/Spiro-12/silent-speech) (MIT): the recognizer (preprocessing, DTW +
+  kNN, confidence) and the training method are ported from it.
+- [joeblau/subvox](https://github.com/joeblau/subvox) (MIT): the original AirPods silent-speech prototype for Mac.
 - [takanakahiko/Kishimen](https://github.com/takanakahiko/Kishimen): showed streaming AirPods motion from an
   iPhone over UDP.
 

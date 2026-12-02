@@ -5,7 +5,7 @@ cd /d "%~dp0"
 setlocal
 set "VENV=%LOCALAPPDATA%\SilentPods\venv"
 
-if exist "%VENV%\.ready-1" goto run
+if exist "%VENV%\.ready-2" goto run
 
 echo Setting up SilentPods for the first time. This takes about a minute...
 set "PY="
@@ -24,7 +24,7 @@ if not defined PY (
 if exist "%VENV%" rmdir /s /q "%VENV%"
 %PY% -m venv "%VENV%" || goto fail
 "%VENV%\Scripts\python.exe" -m pip install --disable-pip-version-check -q -r requirements.txt || goto fail
-echo ok> "%VENV%\.ready-1"
+echo ok> "%VENV%\.ready-2"
 
 :run
 if "%SILENTPODS_SETUP_ONLY%"=="1" exit /b 0

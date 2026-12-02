@@ -21,10 +21,24 @@ HOTKEYS = {
 available = _kb is not None
 
 
+SPECIAL = {"{enter}": "enter", "{tab}": "tab", "{backspace}": "backspace", "{space}": "space"}
+
+
 def type_text(text: str) -> bool:
+    """Types text; {enter}, {tab}, {backspace} and {space} press those keys."""
     if _kb is None:
         return False
-    _kb.Controller().type(text)
+    import re
+
+    kb = _kb.Controller()
+    for part in re.split(r"(\{\w+\})", text):
+        key = SPECIAL.get(part.lower())
+        if key:
+            k = getattr(_kb.Key, key)
+            kb.press(k)
+            kb.release(k)
+        elif part:
+            kb.type(part)
     return True
 
 

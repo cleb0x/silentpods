@@ -41,6 +41,7 @@ class PhoneLink:
         self.phone_addr: tuple[str, int] | None = None
         self.phone_name = ""
         self.airpods = False
+        self.loc = ""  # which AirPod sends the motion: "left", "right" or "" (unknown / older app)
         self.last_packet = 0.0
         self.last_motion = 0.0
         self.status: dict = {}
@@ -103,6 +104,9 @@ class PhoneLink:
                 try:
                     self.events.put(("m", Sample.from_packet(p)))
                     self.last_motion = now
+                    loc = p.get("loc")
+                    if loc in ("left", "right", ""):
+                        self.loc = loc
                 except (KeyError, IndexError, TypeError, ValueError):
                     pass
             elif kind == "hello":
